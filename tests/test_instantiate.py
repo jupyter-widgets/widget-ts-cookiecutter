@@ -45,3 +45,34 @@ def test_js_tests(example_instance):
     cmd = ['npm', 'test']
     with example_instance.as_cwd():
         check_call(cmd, stdout=sys.stdout, stderr=sys.stderr, shell=use_shell)
+
+
+def test_tbump(tmp_path):
+    tbump_cli = pytest.importorskip('tbump.cli')
+    import tomlkit
+    from cookiecutter.main import cookiecutter
+
+    cookiecutter(
+        PROJECT_ROOT,
+        no_input=True,
+        config_file=os.path.join(HERE, 'testconfig.yaml'),
+        output_dir=str(tmp_path),
+    )
+    instance_path = tmp_path / 'jupyter-widget-testwidgets'
+    version_file = instance_path / 'jupyter_widget_testwidgets' / '_version.py'
+    pyproject_file = instance_path / 'pyproject.toml'
+
+    for new_version, expected_info in [
+        ('0.1.0', (0, 1, 0)),
+        ('0.2.0.dev0', (0, 2, 0, '.dev0')),
+        ('0.2.0a1', (0, 2, 0, 'a1')),
+    ]:
+        tbump_cli.run(['--only-patch', '--non-interactive', '-C', str(instance_path), new_version])
+        namespace = {}
+        exec(version_file.read_text(), namespace)
+        assert namespace['__version__'] == new_version
+        assert namespace['version_info'] == expected_info
+
+        pyproject_data = tomlkit.loads(pyproject_file.read_text())
+        assert pyproject_data['project']['version'] == new_version
+        assert pyproject_data['tool']['tbump']['version']['current'] == new_version
